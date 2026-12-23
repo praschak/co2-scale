@@ -1,4 +1,4 @@
-# CO₂ Scale for Quooker CUBE
+# CO₂ Scale for 2 kg Cylinders
 
 Weigh a connected 2 kg cylinder and see how much CO₂ is left, in grams and percent. The scale runs on USB-C, serves its own dashboard over Wi-Fi and feeds Home Assistant directly. It keeps weighing when the network drops.
 
