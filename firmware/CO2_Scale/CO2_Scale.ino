@@ -219,7 +219,7 @@ void loadConfig() {
   }
   preferences.end();
   if (!zeroConfigured) {
-    calibration.zeroRaw = 0;
+    calibration = Calibration{};
   }
   if (!ScaleLogic::validCalibration(calibration)) {
     calibration.countsPerG = 0.0f;
@@ -237,8 +237,9 @@ bool saveConfig() {
   if (preferences.getUInt("version", 0) != CONFIG_VERSION) {
     ok = preferences.putUInt("version", CONFIG_VERSION) > 0 && ok;
   }
-  if (!preferences.isKey("zero") ||
-      preferences.getLong("zero", 0) != calibration.zeroRaw) {
+  // Saving bottle references before the first tare must leave the zero key absent.
+  if (zeroConfigured && (!preferences.isKey("zero") ||
+                         preferences.getLong("zero", 0) != calibration.zeroRaw)) {
     ok = preferences.putLong("zero", calibration.zeroRaw) > 0 && ok;
   }
   if (!preferences.isKey("counts") ||
