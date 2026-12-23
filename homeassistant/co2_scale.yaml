@@ -1,0 +1,29 @@
+- resource: http://SCALE_IP/co2
+  scan_interval: 5
+  timeout: 10
+  sensor:
+    - name: CO2 Fill Level
+      unique_id: co2_scale_fill_percent
+      value_template: "{{ value_json.percent }}"
+      unit_of_measurement: "%"
+      state_class: measurement
+      icon: mdi:gas-cylinder
+      availability: "{{ value_json.valid }}"
+    - name: CO2 Remaining
+      unique_id: co2_scale_remaining_g
+      value_template: "{{ value_json.remaining_g }}"
+      unit_of_measurement: g
+      state_class: measurement
+      icon: mdi:gas-cylinder
+      availability: "{{ value_json.valid }}"
+    - name: CO2 Gross Weight
+      unique_id: co2_scale_gross_g
+      value_template: "{{ value_json.gross_g }}"
+      unit_of_measurement: g
+      state_class: measurement
+      icon: mdi:scale
+      availability: "{{ value_json.state in ['valid', 'no_bottle'] }}"
+    - name: CO2 Status
+      unique_id: co2_scale_state
+      value_template: "{{ value_json.state }}"
+      icon: mdi:information-outline

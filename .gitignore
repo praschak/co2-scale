@@ -1,0 +1,12 @@
+local/
+*.log
+*.local.h
+.env
+.env.*
+secrets.*
+credentials.*
+__pycache__/
+.pio/
+.esphome/
+build/
+.DS_Store
