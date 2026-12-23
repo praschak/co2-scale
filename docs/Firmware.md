@@ -17,14 +17,16 @@ For sensor errors, instability, missing configuration, or a removed bottle, `val
 
 ## Build and tests
 
-From the repository root:
+Install the [pinned toolchain](../README.md#build-and-flash) first. Run the following checks from the repository root. These commands compile both sketches without uploading. For a networked build, set up the local header below first.
 
 ```sh
+mkdir -p local
 python3 -m unittest discover -s tools -v
 c++ -std=c++14 -Wall -Wextra -Werror \
   -I firmware/CO2_Scale tests/test_scale_logic.cpp \
   -o local/test_scale_logic
 local/test_scale_logic
+arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 firmware/CO2_RawTest
 arduino-cli compile --fqbn esp32:esp32:XIAO_ESP32C6 firmware/CO2_Scale
 ```
 
@@ -35,7 +37,8 @@ Tested with Arduino CLI 1.6.1, Arduino-ESP32 3.3.12, and HX711 Arduino Library 0
 Create a local configuration and enter the real credentials only in that file:
 
 ```sh
-cp firmware/CO2_Scale/wifi_config.example.h \
+test -f firmware/CO2_Scale/wifi_config.local.h || \
+  cp firmware/CO2_Scale/wifi_config.example.h \
   firmware/CO2_Scale/wifi_config.local.h
 ```
 
@@ -45,7 +48,7 @@ Identify the target port and close serial monitors before uploading:
 
 ```sh
 arduino-cli board list
-arduino-cli upload --port PORT \
+arduino-cli compile --upload --port PORT \
   --fqbn esp32:esp32:XIAO_ESP32C6 firmware/CO2_Scale
 arduino-cli monitor --port PORT --config baudrate=115200
 ```
@@ -60,7 +63,25 @@ curl http://SCALE_IP/ha/percent
 
 The English UI at `http://SCALE_IP/` provides fill level, remaining gas, live weight, fill references, new-full-bottle confirmation, tare, calibration, and debug values. It updates once per second and requires no external assets.
 
-### Endpoints
+Keep the device on a trusted LAN. Anyone with HTTP access can change the calibration and bottle references. Avoid publishing the full status response, which includes the device address.
+
+## Mobile dashboard
+
+![Mobile dashboard with a valid reading, an empty platform and a sensor fault](images/mobile.webp)
+
+These mobile screenshots show the [embedded page](../firmware/CO2_Scale/WebPage.h) in Chromium at 390 CSS pixels wide, using simulated status responses. The [desktop screenshot](images/dashboard.webp) shows the actual installation.
+
+| State | How to read it |
+|---|---|
+| `valid` | The reading is stable and configured. Check the estimated-reference flag separately. |
+| `no_bottle` | The gross weight is below the 500 g presence threshold. The gas percentage is unavailable. |
+| `sensor_error` | Check power and wiring. The scale cannot provide a usable fill level. |
+| `unstable` | Wait for the load to settle and check that the deck moves freely. |
+| `uncalibrated` | Check the zero, conversion factor and bottle references. |
+
+If the header shows **Offline**, disregard any previous values until the page reconnects.
+
+## Endpoints
 
 | Method and path | Purpose |
 |---|---|
@@ -95,10 +116,9 @@ Periodic USB JSON output is disabled because it previously blocked the main loop
 2. Place an independently weighed reference mass centrally. Enter its actual mass and calibrate, for example `cal 597`.
 3. Verify with a second known mass and check the unloaded zero return. Do not automatically correct zero drift with another tare.
 4. Put accessories and hose into their operating position. Secure the bottle independently against tipping.
-5. Enter gross weights for 0% and 100%, including accessories. Mark derived values as estimated.
-6. Only after installing a confirmed new, full bottle, use **Confirm New Full Bottle** or send `full`. This changes bottle references without taring or altering the conversion factor.
+5. Choose one method. If both gross weights are known, enter them under **Fill References**. Mark estimates as such. If only a new, full 2 kg cylinder is available, select **Confirm Full Bottle** or send `full`. This replaces both references and estimates empty as full minus 2000 g. It leaves tare and conversion factor unchanged.
 
-The scale's calibration was verified under a 597 g load and across reboot. The included preliminary bottle references are estimates and must be corrected when actual full and empty values are known. High-load validation and long-term drift checks remain open.
+The scale's calibration was verified under a 597 g load and across reboot. The example references in the test log are estimates specific to that installation. A fresh device needs its own settings. High-load validation and long-term drift checks remain open.
 
 ## JSON fields
 
