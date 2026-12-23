@@ -63,15 +63,24 @@ const char WEB_PAGE[] PROGMEM = R"rawliteral(
 </main>
 <script>
 const byId=id=>document.getElementById(id);
-let refreshTimer;
+let refreshTimer,refreshId=0,editVersion=0;
+let refsDirty=false;
+for(const id of ['empty_g','full_g','estimated']){
+  byId(id).addEventListener('input',()=>{refsDirty=true;++editVersion;});
+}
 function text(id,value){byId(id).textContent=value;}
 function grams(value){return typeof value==='number'?value.toFixed(1)+' g':'—';}
 function setIdle(id,value){const field=byId(id);if(document.activeElement!==field)field.value=value;}
 async function refresh(){
+  const id=++refreshId;
+  clearTimeout(refreshTimer);
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),5000);
   try{
-    const response=await fetch('/api/status',{cache:'no-store'});
+    const response=await fetch('/api/status',{cache:'no-store',signal:controller.signal});
     if(!response.ok)throw new Error('HTTP '+response.status);
     const d=await response.json();
+    if(id!==refreshId)return;
     text('percent',typeof d.percent==='number'?d.percent+'%':'—');
     text('remaining',typeof d.remaining_g==='number'?'Remaining CO2: '+grams(d.remaining_g):'Fill level unavailable');
     text('weight',grams(d.gross_g));
@@ -86,19 +95,33 @@ async function refresh(){
     text('rssi',d.rssi_dbm===null?'—':d.rssi_dbm+' dBm');
     text('ip',d.ip||'—');
     text('uptime',Math.floor(d.uptime_ms/1000)+' s');
-    setIdle('empty_g',d.empty_g===null?'':d.empty_g);
-    setIdle('full_g',d.full_g===null?'':d.full_g);
-    if(document.activeElement!==byId('estimated')&&d.estimated_references!==null)byId('estimated').checked=d.estimated_references;
-  }catch(error){text('connection','Device unreachable');text('state','Offline');byId('state').className='state sensor_error';}
-  clearTimeout(refreshTimer);refreshTimer=setTimeout(refresh,1000);
+    if(!refsDirty){
+      setIdle('empty_g',d.empty_g===null?'':d.empty_g);
+      setIdle('full_g',d.full_g===null?'':d.full_g);
+      if(document.activeElement!==byId('estimated'))byId('estimated').checked=d.estimated_references===true;
+    }
+  }catch(error){
+    if(id!==refreshId)return;
+    text('connection','Device unreachable');
+    text('state','Offline');byId('state').className='state sensor_error';
+    text('debug_state','Offline');
+    text('remaining','Fill level unavailable');
+    for(const field of ['percent','weight','raw','debug_gross','age','rssi','uptime'])text(field,'—');
+  }finally{
+    clearTimeout(timeout);
+    if(id===refreshId)refreshTimer=setTimeout(refresh,1000);
+  }
 }
 function message(value,ok){const element=byId('message');element.textContent=value;element.className=ok?'ok':'error';}
 async function post(path,data,button){
+  const submittedVersion=editVersion;
   button.disabled=true;message('Saving…',true);
   try{
     const response=await fetch(path,{method:'POST',body:new URLSearchParams(data)});
     const result=await response.json();
     if(!response.ok||!result.ok)throw new Error(result.message||'Request failed');
+    const replacesRefs=path==='/api/references'||path==='/api/bottle/full';
+    if(replacesRefs&&editVersion===submittedVersion)refsDirty=false;
     message(result.message,true);await refresh();
     return true;
   }catch(error){message(error.message,false);return false;}
@@ -107,6 +130,7 @@ async function post(path,data,button){
 byId('save_refs').addEventListener('click',event=>post('/api/references',{empty_g:byId('empty_g').value,full_g:byId('full_g').value,estimated:byId('estimated').checked?'1':'0'},event.target));
 byId('save_full').addEventListener('click',async event=>{
   if(!byId('confirm_full').checked){message('Please confirm the new, full bottle first.',false);return;}
+  if(refsDirty&&!confirm('Replace unsaved reference edits with the new bottle measurement?'))return;
   if(confirm('Confirm that the new bottle is full and all accessories are in their operating position.')){
     if(await post('/api/bottle/full',{confirm:'yes'},event.target))byId('confirm_full').checked=false;
   }
